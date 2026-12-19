@@ -21,8 +21,19 @@ const DMS = /(\d{1,3})\s*[°ºd]\s*(\d{1,2})\s*['′’m]\s*(\d{1,2}(?:\.\d+)?)\
 export function parseCoordinates(text) {
   const rows = [], bad = []
   for (const raw of String(text).split(/\r?\n/)) {
-    const line = raw.trim()
+    // "1,030,206.70" -> "1030206.70" (thousands separators); keep "P1,183485.10,1030206.70" intact
+    const line = raw.trim().replace(/(?<![\d.])\d{1,3}(?:,\d{3})+(?:\.\d+)?(?![\d,])/g, (m) => m.replace(/,/g, ''))
     if (!line) continue
+    // decimal degrees with hemisphere letters: 9.3100° N, 42.1200° E
+    const hem = [...line.matchAll(/(\d{1,3}(?:\.\d+)?)\s*°?\s*([NSEWnsew])\b/g)]
+    if (hem.length >= 2 && !DMS.test(line)) {
+      DMS.lastIndex = 0
+      const v = hem.slice(0, 2).map((m) => ({ hemi: m[2].toUpperCase(), deg: Number(m[1]) * (/[SsWw]/.test(m[2]) ? -1 : 1) }))
+      const latFirst = v[0].hemi === 'N' || v[0].hemi === 'S'
+      rows.push({ kind: 'dms', a: latFirst ? v[0].deg : v[1].deg, b: latFirst ? v[1].deg : v[0].deg, line })
+      continue
+    }
+    DMS.lastIndex = 0
     const dms = [...line.matchAll(DMS)]
     if (dms.length >= 2) {
       const v = dms.slice(0, 2).map((m) => {
@@ -75,3 +86,33 @@ export function findCandidates(rows, ref = null) {
   }
   return out.sort((x, y) => (x.dist ?? 0) - (y.dist ?? 0))
 }
+
+// No georeferenced reading fits: the plan is probably on a local grid (small numbers, or a city grid).
+// Return it as a shape in metres relative to its first point, to be placed on the map by hand.
+export function asLocalPlan(rows) {
+  if (rows.length < 2) return null
+  const [x0, y0] = [rows[0].a, rows[0].b]
+  return rows.map((r) => [r.a - x0, r.b - y0])
+}
+
+// Where does a pasted string say to look? Accepts "9.31, 42.12", "9°18'36"N 42°07'12"E",
+// and Google Maps links (.../@9.31,42.12,17z, ...!3d9.31!4d42.12, ?q=9.31,42.12, ?ll=...).
+// Returns {lat, lon} or null. Short links (maps.app.goo.gl) cannot be opened from a web page.
+export function parseLocation(text) {
+  const t = decodeURIComponent(String(text).trim().replace(/\+/g, ' ')).replace(/%/g, '')
+  let m = /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/.exec(t) || /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/.exec(t)
+    || /[?&](?:q|ll|query|center)=(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/.exec(t)
+  if (m) return fix(Number(m[1]), Number(m[2]))
+  const { rows } = parseCoordinates(t.split(/\r?\n/)[0])
+  if (rows.length === 1) {
+    const r = rows[0]
+    if (r.kind === 'dms') return fix(r.a, r.b)
+    if (/^\s*-?\d+(?:\.\d+)?\s*[,;\s]\s*-?\d+(?:\.\d+)?\s*$/.test(t)) return fix(r.a, r.b)
+  }
+  return null
+}
+function fix(a, b) {
+  if (Math.abs(a) <= 90 && Math.abs(b) <= 180) return { lat: a, lon: b }
+  return null
+}
+export const isShortMapsLink = (t) => /(?:maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(t)

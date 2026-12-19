@@ -243,3 +243,24 @@ test('findCandidates: lat/long order and nonsense input', () => {
   assert.equal(normal[0].label, 'WGS 84 latitude, longitude (decimal degrees)')
   assert.equal(findCandidates(parseCoordinates('1 2\n3 4').rows).length, 0) // 1,2 N is in the Gulf of Guinea, not Ethiopia
 })
+
+import { parseLocation, asLocalPlan, isShortMapsLink } from '../src/detect.js'
+
+test('parser: thousands separators, hemisphere letters, local grids', () => {
+  const r = parseCoordinates('P1 1,030,206.70 183,485.10\n9.3100° N, 42.1200° E\n42.12°E 9.31°N').rows
+  assert.deepEqual([r[0].a, r[0].b], [1030206.7, 183485.1]) // northing-first is kept; findCandidates tries both orders
+  assert.deepEqual([r[1].a, r[1].b, r[2].a, r[2].b], [9.31, 42.12, 9.31, 42.12])
+  const local = asLocalPlan(parseCoordinates('A 1000 2000\nB 1030 2000\nC 1030 2020').rows)
+  assert.deepEqual(local, [[0, 0], [30, 0], [30, 20]])
+})
+
+test('parseLocation: Google Maps links and pasted coordinates', () => {
+  const want = { lat: 9.31, lon: 42.12 }
+  assert.deepEqual(parseLocation('https://www.google.com/maps/place/X/@9.3118,42.118,17z/data=!3d9.31!4d42.12'), want) // pin beats view centre
+  assert.deepEqual(parseLocation('https://www.google.com/maps?q=9.31,42.12'), want)
+  assert.deepEqual(parseLocation('9.31, 42.12'), want)
+  assert.deepEqual(parseLocation(`9°18'36"N 42°07'12"E`), { lat: 9.31, lon: 42.12 })
+  assert.equal(parseLocation('Harar'), null)
+  assert.equal(parseLocation('183485.10, 1030206.70'), null) // projected, not lat/long
+  assert.ok(isShortMapsLink('https://maps.app.goo.gl/abc'))
+})

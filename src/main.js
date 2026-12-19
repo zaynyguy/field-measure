@@ -1,8 +1,9 @@
 import L from 'leaflet'
+import 'leaflet-rotate'
 import 'leaflet/dist/leaflet.css'
 import './style.css'
 import { summarize, averageFixes, planarBearing, reliability, offsetEN, enuFrom, geoDistance } from './geo.js'
-import { parseCoordinates, findCandidates, CITIES } from './detect.js'
+import { parseCoordinates, findCandidates, CITIES, asLocalPlan, parseLocation, isShortMapsLink } from './detect.js'
 import { CRS_CHOICES, resolveCrs, toCrs, fromCrs, offsetLonLat } from './crs.js'
 import { placeShape } from './place.js'
 import { buildExport, FORMATS } from './exporters.js'
@@ -27,7 +28,7 @@ const persist = () => {
   localStorage.setItem('fm.current', JSON.stringify(state))
   localStorage.setItem('fm.prefs', JSON.stringify(prefs))
 }
-let tapMode = false, tapeOpen = false
+let tapMode = true, tapeOpen = false // tapping the map adds points straight away, like Google Maps' measure tool
 
 const meas = () => ({ name: state.name || 'Measurement', kind: state.kind, mode: state.mode, pts: state.pts.map((x) => x.p), acc: state.pts.map((x) => x.acc) })
 // Reference position used to pick the UTM zone when "automatic" is selected.
@@ -43,7 +44,7 @@ function toast(msg, ms = 4000, soft = false) {
 
 // ---------- map ----------
 const dark = matchMedia('(prefers-color-scheme: dark)').matches
-const map = L.map('map', { zoomControl: false, attributionControl: true, maxZoom: 22 }).setView([9.03, 38.74], 6)
+const map = L.map('map', { zoomControl: false, attributionControl: true, maxZoom: 22, rotate: true, bearing: 0, touchRotate: true, shiftKeyRotate: true, rotateControl: false }).setView([9.03, 38.74], 6)
 const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 22, maxNativeZoom: 19, attribution: 'Imagery © Esri' })
 const street = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 22, maxNativeZoom: 19, attribution: '© OpenStreetMap' })
 const plain = L.gridLayer({ maxZoom: 22, attribution: 'No imagery' })
@@ -64,7 +65,10 @@ const gpsLayer = L.layerGroup().addTo(map)
 new ResizeObserver(() => map.invalidateSize()).observe($('#stage'))
 const previewLayer = L.layerGroup().addTo(map)
 let moveMode = false
+let popupClosedAt = 0
+map.on('popupclose', () => { popupClosedAt = Date.now() })
 map.on('click', (e) => {
+  if (Date.now() - popupClosedAt < 400) return // the tap that dismissed a popup is not a new point
   if (moveMode) return moveShapeTo([e.latlng.lng, e.latlng.lat])
   if (tapMode && state.kind === 'geo') addPoint([e.latlng.lng, e.latlng.lat], null)
 })
@@ -278,6 +282,7 @@ function render() {
   $('#map').hidden = local
   $('#sketch').hidden = !local
   $('#btnLocate').hidden = local
+  $('#btnSearch').hidden = local
   for (const id of ['#btnAddGps', '#btnTap', '#btnTape']) $(id).hidden = local
   $('#btnPlace').hidden = !(local && state.pts.length >= 2)
   $('#formLeg').hidden = !(local || tapeOpen)
@@ -290,6 +295,10 @@ function render() {
   for (const b of document.querySelectorAll('[data-mode]')) b.classList.toggle('on', b.dataset.mode === state.mode)
   for (const b of document.querySelectorAll('[data-kind]')) b.classList.toggle('on', b.dataset.kind === state.kind)
   $('#btnTap').classList.toggle('on', tapMode)
+  const enough = state.pts.length >= (state.mode === 'area' ? 3 : 2)
+  $('#btnFinish').hidden = !enough
+  $('#btnFinish').textContent = state.mode === 'area' ? 'Finish parcel, start next' : 'Finish line, start next'
+  drawSaved()
   $('#btnTape').classList.toggle('on', tapeOpen)
   $('#btnUndo').disabled = !state.pts.length
   if (!capture) idleAdd()
@@ -474,7 +483,7 @@ function changeShape(key, value) {
   if (state[key] === value) return
   if (key === 'kind' && state.pts.length && !confirm('Switching between outdoors and tape clears the current points. Continue?')) return
   state[key] = value
-  if (key === 'kind') { state.pts = []; tapMode = false; tapeOpen = false }
+  if (key === 'kind') { state.pts = []; tapMode = true; tapeOpen = false }
   persist(); render()
   if (key === 'kind' && value === 'geo') setTimeout(() => map.invalidateSize(), 0)
 }
@@ -488,7 +497,12 @@ $('#summary').addEventListener('click', (e) => {
 })
 $('#btnAddGps').onclick = addGpsPoint
 $('#gpsPill').onclick = () => (watchId === null ? startGps() : stopGps())
-$('#btnTap').onclick = () => { tapMode = !tapMode; render(); if (tapMode) toast('Pan the map so the crosshair is on the corner, then press Add at crosshair. Or just tap the map. Drag a point to adjust it.', 7000) }
+// compass: shows when the map is turned; tap to face north again
+const northBtn = $('#btnNorth')
+const syncNorth = () => { const b = map.getBearing?.() ?? 0; northBtn.hidden = Math.abs(b) < 0.5; northBtn.firstElementChild.style.transform = `rotate(${-b}deg)` }
+map.on('rotate', syncNorth); map.on('moveend', syncNorth)
+northBtn.onclick = () => map.setBearing(0)
+$('#btnTap').onclick = () => { tapMode = !tapMode; render(); toast(tapMode ? 'Drawing is on: tap each corner on the map. Drag a point to adjust it.' : 'Drawing is off, so you can pan freely. Press Draw to add points again.', 5000) }
 $('#btnTape').onclick = () => { tapeOpen = !tapeOpen; render(); if (tapeOpen) $('#legDist').focus() }
 $('#btnUndo').onclick = () => { state.pts.pop(); persist(); render() }
 $('#btnLocate').onclick = () => {
@@ -633,9 +647,34 @@ $('#btnMove').onclick = () => {
   if (moveMode) { setMore(false); toast('Tap the map where point 1 really is. The whole shape moves with it.', 8000) }
 }
 
+// ---------- find a place (name, coordinates, Google Maps link) ----------
+const findDlg = $('#dlgFind'), findMark = L.layerGroup().addTo(map)
+function flyTo(lat, lon, label) {
+  findMark.clearLayers()
+  L.circleMarker([lat, lon], { radius: 7, color: '#fff', weight: 3, fillColor: '#e11d48', fillOpacity: 1 }).bindTooltip(label || `${lat.toFixed(6)}, ${lon.toFixed(6)}`, { permanent: false }).addTo(findMark)
+  map.setView([lat, lon], Math.max(map.getZoom(), 18))
+}
+$('#btnSearch').onclick = () => { setMore(false); $('#findResults').innerHTML = ''; findDlg.show(); $('#findText').focus() }
+$('#findForm').addEventListener('submit', async (e) => {
+  e.preventDefault()
+  const t = $('#findText').value.trim(), out = $('#findResults')
+  if (!t) return
+  if (isShortMapsLink(t)) { out.innerHTML = '<div class="warn">Short Google links (maps.app.goo.gl) can’t be opened from here. Open it in Google Maps, press and hold the spot, copy the coordinates shown, and paste those.</div>'; return }
+  const loc = parseLocation(t)
+  if (loc) { findDlg.close(); flyTo(loc.lat, loc.lon); return toast(`Showing ${loc.lat.toFixed(6)}, ${loc.lon.toFixed(6)}. Switch to Draw and tap the corners.`, 6000) }
+  out.innerHTML = '<p class="hint">Searching…</p>'
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&q=${encodeURIComponent(t)}`, { headers: { Accept: 'application/json' } })
+    const hits = await r.json()
+    if (!hits.length) { out.innerHTML = '<div class="warn">Nothing found. Try a bigger place name, or paste coordinates like 9.31, 42.12.</div>'; return }
+    out.innerHTML = hits.map((h, i) => `<button type="button" class="find-hit" data-i="${i}">${esc(h.display_name)}</button>`).join('')
+    out.onclick = (ev) => { const b = ev.target.closest('.find-hit'); if (!b) return; const h = hits[Number(b.dataset.i)]; findDlg.close(); flyTo(Number(h.lat), Number(h.lon), h.name) }
+  } catch { out.innerHTML = '<div class="warn">Couldn’t reach the place search (are you offline?). Coordinates and Google Maps links still work.</div>' }
+})
+
 // ---------- import plan coordinates ----------
 const impDlg = $('#dlgImport')
-let impCands = [], impSel = -1
+let impCands = [], impSel = -1, localRows = []
 $('#impRef').innerHTML = '<option value="map">Where the map is now</option><option value="gps">My GPS position</option>' + CITIES.map(([n], i) => `<option value="c${i}">${n}</option>`).join('')
 const km = (m) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`)
 function impRef() {
@@ -667,12 +706,25 @@ $('#impFind').onclick = () => {
   if (!ref) return toast('Turn GPS on first, or pick a place from the list.')
   impCands = findCandidates(rows, ref)
   const out = $('#impResults')
-  if (!impCands.length) { out.innerHTML = '<div class="warn">None of the systems I tried put these coordinates inside Ethiopia. Check for a missing digit, and that each line is easting northing or latitude longitude.</div>'; $('#impUse').disabled = true; return }
+  const seen = `I read ${rows.length} points; the first is ${rows[0].a}, ${rows[0].b}.`
+  if (!impCands.length) {
+    out.innerHTML = `<div class="warn">${seen} None of the systems I tried put these inside Ethiopia. If the plan uses a local grid (small numbers, or a city grid), import it as a shape and place it on the map by hand; otherwise check for a missing digit.</div><button id="impLocal" type="button" class="ghost">Import as a local plan (metres)</button>`
+    $('#impUse').disabled = true; localRows = rows; return
+  }
+  localRows = rows
   const where = $('#impRef').selectedOptions[0].text.toLowerCase()
   out.innerHTML = impCands.slice(0, 8).map((c, i) => `<label class="cand"><input type="radio" name="cand" value="${i}" ${i === 0 ? 'checked' : ''}><span><b>${esc(c.label)}</b><small>${km(c.dist)} from ${esc(where)}${i ? ` · ${km(geoDistance(impCands[0].centre, c.centre))} from the first option` : ''}</small></span></label>`).join('')
   $('#impHint').textContent = `${bad.length ? `${bad.length} line${bad.length > 1 ? 's' : ''} skipped. ` : ''}Pick the option that sits on the parcel in the imagery. Two options about 230 m apart are the same numbers read as WGS 84 versus Adindan; only the imagery can tell you which is right.`
   showPreview(0)
 }
+$('#impResults').addEventListener('click', (e) => {
+  if (e.target.id !== 'impLocal') return
+  const loc = asLocalPlan(localRows); if (!loc) return
+  if (state.pts.length && !confirm('Replace the points you have now with the imported ones?')) return
+  state.kind = 'local'; state.pts = loc.map((p) => ({ p, acc: null })); state.mode = loc.length >= 3 ? 'area' : 'line'
+  tapMode = false; tapeOpen = false; persist(); impDlg.close(); render()
+  toast('Imported as a local plan. Sizes are right; now press “Place on map” and give it one or two real corners.', 9000)
+})
 $('#impResults').addEventListener('change', (e) => { if (e.target.name === 'cand') showPreview(Number(e.target.value)) })
 $('#impUse').onclick = () => {
   const c = impCands[impSel]; if (!c) return
@@ -705,6 +757,30 @@ function download(file) {
 $('#btnDownload').onclick = () => deliver(false)
 $('#btnShare').onclick = () => deliver(true)
 
+// ---------- saved parcels stay on the map ----------
+const savedLayer = L.layerGroup().addTo(map)
+function drawSaved() {
+  savedLayer.clearLayers()
+  for (const it of loadSaved()) {
+    if (it.kind !== 'geo' || it.pts.length < 2) continue
+    const ll = it.pts.map((x) => [x.p[1], x.p[0]])
+    const st = { color: '#f59e0b', weight: 2, dashArray: '5 5', fillColor: '#f59e0b', fillOpacity: 0.12, interactive: false } // taps pass through to the map
+    const shape = it.mode === 'area' && ll.length >= 3 ? L.polygon(ll, st) : L.polyline(ll, st)
+    shape.addTo(savedLayer)
+    if (it.name) shape.bindTooltip(esc(it.name), { permanent: true, direction: 'center', className: 'seg-label' })
+  }
+}
+$('#btnFinish').onclick = () => {
+  const items = loadSaved()
+  const name = state.name?.trim() || `Parcel ${items.length + 1}`
+  items.unshift({ ...JSON.parse(JSON.stringify(state)), name, savedAt: Date.now() })
+  localStorage.setItem('fm.saved', JSON.stringify(items))
+  const { kind, mode } = state
+  state = { ...fresh(), kind, mode }; tapMode = true; tapeOpen = false
+  persist(); renderSaved(); render()
+  toast(`Saved as “${name}”. Draw the next one. All saved parcels stay on the map, and “Saved” lists them.`, 6000)
+}
+
 // ---------- saved measurements ----------
 const loadSaved = () => JSON.parse(localStorage.getItem('fm.saved') || '[]')
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
@@ -725,7 +801,7 @@ $('#btnSave').onclick = () => {
 }
 $('#btnNew').onclick = () => {
   if (state.pts.length && !confirm('Start a new measurement? Save the current one first if you need it.')) return
-  state = fresh(); tapMode = false; tapeOpen = false; persist(); render()
+  state = fresh(); tapMode = true; tapeOpen = false; persist(); render()
 }
 $('#savedList').onclick = (e) => {
   const items = loadSaved()

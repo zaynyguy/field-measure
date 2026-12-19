@@ -20,6 +20,7 @@
       <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.2"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3"/></symbol>
       <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h8M18 6h2M4 12h2M12 12h8M4 18h10M20 18h0"/><circle cx="15" cy="6" r="2.2"/><circle cx="9" cy="12" r="2.2"/><circle cx="17" cy="18" r="2.2"/></symbol>
       <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
       <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
       <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></symbol>
       <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 13v7h14v-7"/></symbol>
@@ -43,6 +44,8 @@
         <button id="btnSettings" class="round" type="button" aria-label="Settings"><svg class="ic"><use href="#i-sliders"/></svg></button>
       </div>
 
+      <button id="btnNorth" class="round" type="button" aria-label="Turn map back to north" hidden><svg class="ic" viewBox="0 0 24 24"><path d="M12 3 7 14h10z" fill="#e11d48" stroke="none"/><path d="M12 21 7 14h10z" fill="#94a3b8" stroke="none"/></svg></button>
+      <button id="btnSearch" class="round" type="button" aria-label="Find a place or coordinates"><svg class="ic"><use href="#i-search"/></svg></button>
       <button id="btnLocate" class="round" type="button" aria-label="Centre on my position"><svg class="ic"><use href="#i-locate"/></svg></button>
       <div id="cross" hidden aria-hidden="true"></div>
       <div id="readout" hidden></div>
@@ -70,10 +73,11 @@
       </form>
       <p id="legHint" class="hint" hidden>For a room: enter the first wall, then each next wall with <b>Turn right 90°</b>. The last wall closes automatically. Bearing is degrees clockwise from north (0 = N, 90 = E).</p>
 
-      <div id="actions">
+      <button id="btnFinish" class="ghost full" type="button" hidden>Finish parcel, start next</button>
+          <div id="actions">
         <button id="btnUndo" class="tool" type="button" aria-label="Undo last point"><svg class="ic"><use href="#i-undo"/></svg><span>Undo</span></button>
         <button id="btnAddGps" class="primary" type="button"><svg class="ic"><use href="#i-target"/></svg><span class="lbl"><b>Add point</b><small id="gateNote">Any accuracy</small></span></button>
-        <button id="btnTap" class="tool" type="button" aria-label="Place points on the map"><svg class="ic"><use href="#i-tap"/></svg><span>Map</span></button>
+        <button id="btnTap" class="tool" type="button" aria-label="Place points on the map"><svg class="ic"><use href="#i-tap"/></svg><span>Draw</span></button>
         <button id="btnTape" class="tool" type="button" aria-label="Add a side by distance and bearing"><svg class="ic"><use href="#i-ruler"/></svg><span>Tape</span></button>
         <button id="btnPlace" class="tool wide" type="button" hidden><svg class="ic"><use href="#i-pin"/></svg><span>Place on map</span></button>
       </div>
@@ -145,6 +149,18 @@
           <select id="selAvg"><option value="1">1 second (fast)</option><option value="5">5 seconds</option><option value="10">10 seconds</option><option value="30">30 seconds (steadier)</option><option value="60">60 seconds (steadiest)</option></select>
         </label>
         <button class="primary full" value="close"><span class="lbl"><b>Done</b></span></button>
+      </form>
+    </dialog>
+
+    <dialog id="dlgFind">
+      <form method="dialog" id="findForm">
+        <header class="dh"><h2>Find a place</h2><button class="round plain" value="close" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button></header>
+        <label class="field">Place name, coordinates, or a Google Maps link
+          <input id="findText" type="text" inputmode="text" autocomplete="off" placeholder="Harar, or 9.31, 42.12, or a maps.google link">
+        </label>
+        <button id="findGo" class="primary full" type="submit"><span class="lbl"><b>Go</b></span></button>
+        <div id="findResults"></div>
+        <p class="hint" id="findHint">In Google Maps: press and hold a spot, then copy the numbers shown. On a computer, right-click and click the coordinates at the top of the menu.</p>
       </form>
     </dialog>
 

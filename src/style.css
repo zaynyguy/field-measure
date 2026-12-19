@@ -43,6 +43,10 @@ input:focus, select:focus { outline: none; border-color: var(--accent); backgrou
 .round.plain { background: var(--surface-2); box-shadow: none; width: 38px; height: 38px; }
 .round:active { transform: scale(.94); }
 #btnLocate { position: absolute; z-index: 800; right: 12px; bottom: 40px; }
+#btnNorth { position: absolute; z-index: 800; right: 12px; top: 124px; } #btnNorth .ic { transition: transform .1s; }
+#btnSearch { position: absolute; z-index: 800; right: 12px; bottom: 92px; }
+#dlgFind { position: fixed; inset: auto 0 0 0; margin: 0 auto; max-height: 58dvh; } #dlgFind form { max-height: 58dvh; } #dlgFind::backdrop { display: none; }
+.find-hit { display: block; width: 100%; text-align: left; padding: 10px 12px; margin-bottom: 6px; border-radius: var(--r); background: var(--surface-2); font-size: .9rem; }
 .chip { white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px 0 12px; border-radius: 99px; background: var(--glass); backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4); box-shadow: var(--shadow); font-weight: 600; font-size: .9rem; color: var(--ink); }
 .chip .dot { width: 10px; height: 10px; border-radius: 50%; background: #94a3b8; box-shadow: 0 0 0 3px color-mix(in srgb, #94a3b8 25%, transparent); }
 .chip.wait .dot { background: #3b82f6; animation: pulse 1.2s infinite; }
