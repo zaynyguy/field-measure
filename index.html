@@ -13,90 +13,105 @@
   <div id="app">
     <header>
       <h1>Field Measure</h1>
-      <button id="gpsPill" class="pill" type="button" aria-label="Turn GPS on or off">GPS off</button>
+      <div class="hdr-right">
+        <button id="gpsPill" class="pill" type="button" aria-label="Turn GPS on or off">GPS off</button>
+        <button id="btnSettings" class="icon" type="button" aria-label="Settings">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>
+        </button>
+      </div>
     </header>
 
     <div id="stage">
       <div id="map"></div>
       <div id="sketch" hidden></div>
-      <div id="mapTools">
-        <button id="btnTap" type="button" title="Tap the map to add points">Tap to add</button>
-        <button id="btnUndo" type="button">Undo</button>
-        <button id="btnLocate" type="button">Locate me</button>
+      <div id="chips" class="seg" role="group" aria-label="What to measure">
+        <button data-mode="area" type="button" class="on">Area</button>
+        <button data-mode="line" type="button">Distance</button>
       </div>
+      <button id="btnLocate" type="button">Locate me</button>
       <div id="toast" role="status" hidden></div>
     </div>
 
     <section id="sheet">
-      <div id="settings">
+      <button id="handle" type="button" aria-expanded="false"><span class="grip"></span><span id="handleText">Details, points, export</span></button>
+      <div id="summary"></div>
+
+      <form id="formLeg" hidden>
+        <input id="legDist" type="number" step="any" min="0" inputmode="decimal" placeholder="Distance" required aria-label="Distance" />
+        <input id="legBrg" type="number" step="any" inputmode="decimal" placeholder="Bearing °" aria-label="Bearing in degrees" title="Degrees clockwise from north. Empty = straight on." />
+        <button class="big" type="submit">Add side</button>
+      </form>
+
+      <div id="actions">
+        <button id="btnUndo" type="button">Undo</button>
+        <button id="btnAddGps" class="big" type="button">Add point</button>
+        <button id="btnTap" type="button" title="Tap the map to place points">Tap map</button>
+        <button id="btnTape" type="button" title="Add a side by distance and bearing">Tape</button>
+      </div>
+
+      <div id="more" hidden>
+        <nav id="tabs">
+          <button data-tab="details" class="on" type="button">Details</button>
+          <button data-tab="points" type="button">Points</button>
+          <button data-tab="export" type="button">Export</button>
+          <button data-tab="saved" type="button">Saved</button>
+        </nav>
+
+        <div class="panel" id="p-details">
+          <input id="inName" type="text" placeholder="Name, e.g. Plot 12" aria-label="Name" />
+          <div id="detailsBody"></div>
+        </div>
+
+        <div class="panel" id="p-points" hidden>
+          <div id="pointList"></div>
+          <form id="formAddCoord" class="row"></form>
+        </div>
+
+        <div class="panel" id="p-export" hidden>
+          <div class="row"><select id="selFormat" aria-label="Format"></select></div>
+          <div class="row">
+            <button id="btnDownload" class="big" type="button">Download</button>
+            <button id="btnShare" type="button">Share…</button>
+          </div>
+          <p class="hint" id="exportHint"></p>
+        </div>
+
+        <div class="panel" id="p-saved" hidden>
+          <div class="row">
+            <button id="btnSave" class="big" type="button">Save this measurement</button>
+            <button id="btnNew" type="button">New</button>
+          </div>
+          <div id="savedList"></div>
+        </div>
+      </div>
+    </section>
+
+    <dialog id="dlg">
+      <form method="dialog">
+        <h2>Settings</h2>
+        <label>Measuring
+          <div class="seg" role="group" aria-label="Where">
+            <button data-kind="geo" type="button" class="on">Outdoors (GPS / map)</button>
+            <button data-kind="local" type="button">Tape (no location)</button>
+          </div>
+        </label>
         <label>Coordinates
           <select id="selCrs"></select>
         </label>
-        <label>Length
-          <select id="selLen"><option value="m">m</option><option value="km">km</option><option value="ft">ft</option></select>
-        </label>
-        <label>Area
-          <select id="selArea"><option value="m2">m²</option><option value="ha">ha</option><option value="acre">acre</option><option value="ft2">ft²</option><option value="km2">km²</option></select>
-        </label>
-      </div>
-
-      <nav id="tabs">
-        <button data-tab="measure" class="on" type="button">Measure</button>
-        <button data-tab="points" type="button">Points</button>
-        <button data-tab="export" type="button">Export</button>
-        <button data-tab="saved" type="button">Saved</button>
-      </nav>
-
-      <div class="panel" id="p-measure">
-        <div class="row">
-          <input id="inName" type="text" placeholder="Name, e.g. Plot 12" aria-label="Name" />
-        </div>
-        <div class="row seg" role="group" aria-label="What to measure">
-          <button data-mode="area" type="button" class="on">Area</button>
-          <button data-mode="line" type="button">Distance</button>
-        </div>
-        <div class="row seg" role="group" aria-label="Where">
-          <button data-kind="geo" type="button" class="on">On the ground (GPS / map)</button>
-          <button data-kind="local" type="button">Tape measure (no location)</button>
-        </div>
-        <div id="gpsRow" class="row">
-          <button id="btnAddGps" class="big" type="button">Add GPS point</button>
-          <label class="inline">Average for
-            <select id="selAvg"><option value="1">1 s</option><option value="5" selected>5 s</option><option value="10">10 s</option><option value="30">30 s</option></select>
+        <div class="two">
+          <label>Length
+            <select id="selLen"><option value="auto">Automatic</option><option value="m">Metres</option><option value="km">Kilometres</option><option value="ft">Feet</option></select>
+          </label>
+          <label>Area
+            <select id="selArea"><option value="auto">Automatic</option><option value="m2">m²</option><option value="ha">Hectares</option><option value="acre">Acres</option><option value="ft2">ft²</option><option value="km2">km²</option></select>
           </label>
         </div>
-        <div id="results"></div>
-      </div>
-
-      <div class="panel" id="p-points" hidden>
-        <div id="pointList"></div>
-        <form id="formAddCoord" class="row"></form>
-        <form id="formLeg" class="row">
-          <strong>Add by tape</strong>
-          <input id="legDist" type="number" step="any" min="0" placeholder="Distance" required />
-          <input id="legBrg" type="number" step="any" placeholder="Bearing °" title="Degrees clockwise from north" />
-          <button type="submit">Add leg</button>
-        </form>
-        <p class="hint">Bearing is degrees clockwise from north (0 = N, 90 = E). Leave it empty to continue straight along the last leg.</p>
-      </div>
-
-      <div class="panel" id="p-export" hidden>
-        <div class="row">
-          <select id="selFormat" aria-label="Format"></select>
-        </div>
-        <div class="row">
-          <button id="btnDownload" class="big" type="button">Download</button>
-          <button id="btnShare" type="button">Share…</button>
-        </div>
-        <p class="hint" id="exportHint"></p>
-      </div>
-
-      <div class="panel" id="p-saved" hidden>
-        <div class="row"><button id="btnSave" class="big" type="button">Save this measurement</button>
-          <button id="btnNew" type="button">New</button></div>
-        <div id="savedList"></div>
-      </div>
-    </section>
+        <label>GPS averaging per point
+          <select id="selAvg"><option value="1">1 second (fast)</option><option value="5">5 seconds</option><option value="10">10 seconds</option><option value="30">30 seconds (steadiest)</option></select>
+        </label>
+        <button class="big" value="close">Done</button>
+      </form>
+    </dialog>
   </div>
   <script type="module" src="./src/main.js"></script>
 </body>
