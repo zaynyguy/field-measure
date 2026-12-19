@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#14532d" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <title>Field Measure</title>
+</head>
+<body>
+  <div id="app">
+    <header>
+      <h1>Field Measure</h1>
+      <button id="gpsPill" class="pill" type="button" aria-label="Turn GPS on or off">GPS off</button>
+    </header>
+
+    <div id="stage">
+      <div id="map"></div>
+      <div id="sketch" hidden></div>
+      <div id="mapTools">
+        <button id="btnTap" type="button" title="Tap the map to add points">Tap to add</button>
+        <button id="btnUndo" type="button">Undo</button>
+        <button id="btnLocate" type="button">Locate me</button>
+      </div>
+      <div id="toast" role="status" hidden></div>
+    </div>
+
+    <section id="sheet">
+      <div id="settings">
+        <label>Coordinates
+          <select id="selCrs"></select>
+        </label>
+        <label>Length
+          <select id="selLen"><option value="m">m</option><option value="km">km</option><option value="ft">ft</option></select>
+        </label>
+        <label>Area
+          <select id="selArea"><option value="m2">m²</option><option value="ha">ha</option><option value="acre">acre</option><option value="ft2">ft²</option><option value="km2">km²</option></select>
+        </label>
+      </div>
+
+      <nav id="tabs">
+        <button data-tab="measure" class="on" type="button">Measure</button>
+        <button data-tab="points" type="button">Points</button>
+        <button data-tab="export" type="button">Export</button>
+        <button data-tab="saved" type="button">Saved</button>
+      </nav>
+
+      <div class="panel" id="p-measure">
+        <div class="row">
+          <input id="inName" type="text" placeholder="Name, e.g. Plot 12" aria-label="Name" />
+        </div>
+        <div class="row seg" role="group" aria-label="What to measure">
+          <button data-mode="area" type="button" class="on">Area</button>
+          <button data-mode="line" type="button">Distance</button>
+        </div>
+        <div class="row seg" role="group" aria-label="Where">
+          <button data-kind="geo" type="button" class="on">On the ground (GPS / map)</button>
+          <button data-kind="local" type="button">Tape measure (no location)</button>
+        </div>
+        <div id="gpsRow" class="row">
+          <button id="btnAddGps" class="big" type="button">Add GPS point</button>
+          <label class="inline">Average for
+            <select id="selAvg"><option value="1">1 s</option><option value="5" selected>5 s</option><option value="10">10 s</option><option value="30">30 s</option></select>
+          </label>
+        </div>
+        <div id="results"></div>
+      </div>
+
+      <div class="panel" id="p-points" hidden>
+        <div id="pointList"></div>
+        <form id="formAddCoord" class="row"></form>
+        <form id="formLeg" class="row">
+          <strong>Add by tape</strong>
+          <input id="legDist" type="number" step="any" min="0" placeholder="Distance" required />
+          <input id="legBrg" type="number" step="any" placeholder="Bearing °" title="Degrees clockwise from north" />
+          <button type="submit">Add leg</button>
+        </form>
+        <p class="hint">Bearing is degrees clockwise from north (0 = N, 90 = E). Leave it empty to continue straight along the last leg.</p>
+      </div>
+
+      <div class="panel" id="p-export" hidden>
+        <div class="row">
+          <select id="selFormat" aria-label="Format"></select>
+        </div>
+        <div class="row">
+          <button id="btnDownload" class="big" type="button">Download</button>
+          <button id="btnShare" type="button">Share…</button>
+        </div>
+        <p class="hint" id="exportHint"></p>
+      </div>
+
+      <div class="panel" id="p-saved" hidden>
+        <div class="row"><button id="btnSave" class="big" type="button">Save this measurement</button>
+          <button id="btnNew" type="button">New</button></div>
+        <div id="savedList"></div>
+      </div>
+    </section>
+  </div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
