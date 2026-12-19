@@ -39,8 +39,10 @@ function adindanUtm(zone) {
 export const CRS_CHOICES = [
   { id: 'WGS84', label: 'WGS 84: latitude / longitude' },
   { id: 'UTM', label: 'WGS 84 / UTM: easting / northing (zone chosen automatically)' },
+  { id: 'EPSG:32636', label: 'WGS 84 / UTM 36N' },
   { id: 'EPSG:32637', label: 'WGS 84 / UTM 37N' },
   { id: 'EPSG:32638', label: 'WGS 84 / UTM 38N' },
+  { id: 'EPSG:20136', label: 'Adindan / UTM 36N (approx.)' },
   { id: 'EPSG:20137', label: 'Adindan / UTM 37N (approx.)' },
   { id: 'EPSG:20138', label: 'Adindan / UTM 38N (approx.)' },
 ]
@@ -56,7 +58,12 @@ export function resolveCrs(id, ref = [38.75, 9.0]) {
     case 'EPSG:32638': return wgsUtm(38, false)
     case 'EPSG:20137': return adindanUtm(37)
     case 'EPSG:20138': return adindanUtm(38)
-    default: throw new Error(`Unknown coordinate system: ${id}`)
+    default: {
+      let m
+      if ((m = /^EPSG:(326|327)(\d\d)$/.exec(id))) return wgsUtm(Number(m[2]), m[1] === '327')
+      if ((m = /^EPSG:201(\d\d)$/.exec(id))) return adindanUtm(Number(m[1]))
+      throw new Error(`Unknown coordinate system: ${id}`)
+    }
   }
 }
 

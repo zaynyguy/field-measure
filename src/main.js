@@ -1,7 +1,8 @@
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import './style.css'
-import { summarize, averageFixes, planarBearing, reliability } from './geo.js'
+import { summarize, averageFixes, planarBearing, reliability, offsetEN, enuFrom, geoDistance } from './geo.js'
+import { parseCoordinates, findCandidates, CITIES } from './detect.js'
 import { CRS_CHOICES, resolveCrs, toCrs, fromCrs, offsetLonLat } from './crs.js'
 import { placeShape } from './place.js'
 import { buildExport, FORMATS } from './exporters.js'
@@ -61,7 +62,12 @@ const shapeLayer = L.layerGroup().addTo(map)
 const labelLayer = L.layerGroup().addTo(map)
 const gpsLayer = L.layerGroup().addTo(map)
 new ResizeObserver(() => map.invalidateSize()).observe($('#stage'))
-map.on('click', (e) => { if (tapMode && state.kind === 'geo') addPoint([e.latlng.lng, e.latlng.lat], null) })
+const previewLayer = L.layerGroup().addTo(map)
+let moveMode = false
+map.on('click', (e) => {
+  if (moveMode) return moveShapeTo([e.latlng.lng, e.latlng.lat])
+  if (tapMode && state.kind === 'geo') addPoint([e.latlng.lng, e.latlng.lat], null)
+})
 
 // Satellite imagery ends at a different zoom in every place. Esri publishes a tile map saying
 // which levels exist at a spot; past the last real level we enlarge that tile instead of
@@ -110,7 +116,35 @@ function checkImagery(retries = 3) {
     }
   }, 500)
 }
+// Capture date + stated position accuracy of the picture under the map centre (Esri metadata layer).
+let imgNote = ''
+async function imageryInfo(lat, lon) {
+  try {
+    const r = await fetch(`https://services.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer/4/query?f=json&geometry=${lon},${lat}&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=SRC_DATE2,SRC_ACC,SRC_RES&returnGeometry=false`)
+    const f = (await r.json()).features?.find((x) => x.attributes.SRC_DATE2) // skip the undated 15 m backdrop
+    if (!f) return ''
+    const a = f.attributes, d = new Date(a.SRC_DATE2)
+    return `Picture taken ${d.toLocaleString('en', { month: 'short', year: 'numeric', timeZone: 'UTC' })}, may sit ±${Math.round(a.SRC_ACC)} m off the ground`
+  } catch { return '' }
+}
+function setImgNote(t) {
+  if (t === imgNote) return
+  if (imgNote) map.attributionControl.removeAttribution(imgNote)
+  imgNote = t
+  if (t) map.attributionControl.addAttribution(t)
+}
+let infoTimer
+function updateImgNote() {
+  clearTimeout(infoTimer)
+  infoTimer = setTimeout(async () => {
+    if (!map.hasLayer(sat) || map.getZoom() < 12) return setImgNote('')
+    const c = map.getCenter()
+    setImgNote(await imageryInfo(c.lat, c.lng))
+  }, 700)
+}
 map.on('moveend', () => checkImagery())
+map.on('moveend', updateImgNote)
+map.on('baselayerchange', updateImgNote)
 map.on('baselayerchange', () => checkImagery())
 
 function addPoint(p, acc) {
@@ -201,10 +235,11 @@ function idleAdd() {
   const g = Number(prefs.gate)
   $('#btnAddGps').querySelector('.bar')?.remove()
   $('#btnAddGps').classList.remove('busy')
-  $('#btnAddGps .lbl').innerHTML = `<b>Add point</b><small id="gateNote">${g ? `Limit ±${accText(g)}` : 'Any accuracy'}</small>`
+  $('#btnAddGps .lbl').innerHTML = tapMode ? '<b>Add at crosshair</b><small>or tap the map</small>' : `<b>Add point</b><small id="gateNote">${g ? `Limit ±${accText(g)}` : 'Any accuracy'}</small>`
 }
 async function addGpsPoint() {
   if (state.kind !== 'geo') return
+  if (tapMode) { const c = map.getCenter(); return addPoint([c.lng, c.lat], null) } // crosshair placement
   const r = await captureGps((t, s, p) => setAdd(t, s, p))
   idleAdd()
   if (r.cancelled) return toast('Cancelled.')
@@ -249,6 +284,7 @@ function render() {
   $('#legHint').hidden = !(local || tapeOpen)
   $('#actions').classList.toggle('local', local)
   syncLegForm()
+  $('#cross').hidden = !(tapMode && !local)
   if (local) renderSketch(); else renderMap()
   renderSummary(); renderDetails(); renderPoints(); renderExportOptions()
   for (const b of document.querySelectorAll('[data-mode]')) b.classList.toggle('on', b.dataset.mode === state.mode)
@@ -284,6 +320,7 @@ function renderMap() {
     const mk = L.marker([pt.p[1], pt.p[0]], { draggable: true, icon: L.divIcon({ className: '', html: `<div class="vtx">${i + 1}</div>`, iconSize: [28, 28], iconAnchor: [14, 14] }) })
     mk.on('drag', (e) => { pt.p = [e.latlng.lng, e.latlng.lat]; pt.acc = null; liveShape() })
     mk.on('dragend', () => { persist(); render() })
+    mk.bindPopup(() => popupNode(i), { maxWidth: 260, autoPanPaddingTopLeft: [20, 80], autoPanPaddingBottomRight: [20, 260] })
     mk.addTo(shapeLayer)
   })
   drawLabels()
@@ -328,7 +365,7 @@ function renderSummary() {
   if (n < 2) {
     el.innerHTML = `<div class="tip">${n === 0
       ? (state.kind === 'geo' ? 'Stand at the first corner and press <b>Add point</b>. Walk to the next corner and repeat.' : 'Type the first side’s distance, then press <b>Add side</b>.')
-      : (state.kind === 'geo' ? '<b>Point 1</b> saved. Walk to the next corner and add another.' : 'Add the next side.')}</div>`
+      : (state.kind === 'geo' ? '<b>Point 1</b> saved. Walk to the next corner and add another.' : 'Add the next side.')}</div>${n === 0 && state.kind === 'geo' ? '<button type="button" class="ghost" id="btnImport2">Have coordinates from a plan? Import them</button>' : ''}`
     return
   }
   const s = summarize(m)
@@ -445,10 +482,13 @@ document.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => chang
 document.querySelectorAll('[data-kind]').forEach((b) => (b.onclick = () => changeShape('kind', b.dataset.kind)))
 
 // ---------- actions ----------
-$('#summary').addEventListener('click', (e) => { if (e.target.id === 'btnUseTape') changeShape('kind', 'local') })
+$('#summary').addEventListener('click', (e) => {
+  if (e.target.id === 'btnUseTape') changeShape('kind', 'local')
+  if (e.target.id === 'btnImport2') openImport()
+})
 $('#btnAddGps').onclick = addGpsPoint
 $('#gpsPill').onclick = () => (watchId === null ? startGps() : stopGps())
-$('#btnTap').onclick = () => { tapMode = !tapMode; render(); if (tapMode) toast('Tap the map to add a point. Drag a point to adjust it.') }
+$('#btnTap').onclick = () => { tapMode = !tapMode; render(); if (tapMode) toast('Pan the map so the crosshair is on the corner, then press Add at crosshair. Or just tap the map. Drag a point to adjust it.', 7000) }
 $('#btnTape').onclick = () => { tapeOpen = !tapeOpen; render(); if (tapeOpen) $('#legDist').focus() }
 $('#btnUndo').onclick = () => { state.pts.pop(); persist(); render() }
 $('#btnLocate').onclick = () => {
@@ -552,6 +592,96 @@ $('#formPlace').onsubmit = (e) => {
     map.fitBounds(shapeLatLngs(), { maxZoom: 21, padding: [40, 40] })
     toast(a2ll ? `Placed. Tape and GPS differ by ${accText(Math.abs(r.mismatch))} between the two corners (${r.mismatch >= 0 ? 'GPS longer' : 'GPS shorter'}).` : 'Placed on the map. Tape distances are unchanged.', 7000)
   } catch (err) { toast(err.message) }
+}
+
+// ---------- point details, copy, move ----------
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); toast('Copied.') }
+  catch { const t = Object.assign(document.createElement('textarea'), { value: text }); document.body.append(t); t.select(); document.execCommand('copy'); t.remove(); toast('Copied.') }
+}
+function popupNode(i) {
+  const pt = state.pts[i], [lon, lat] = pt.p, crs = currentCrs()
+  const div = document.createElement('div'); div.className = 'pop'
+  const proj = crs.geographic ? '' : `<div>${crs.label}<br>E ${toCrs(crs, pt.p)[0].toFixed(3)} &nbsp; N ${toCrs(crs, pt.p)[1].toFixed(3)}</div>`
+  div.innerHTML = `<b>Point ${i + 1}</b><div>WGS 84: ${lat.toFixed(8)}, ${lon.toFixed(8)}</div>${proj}${pt.acc != null ? `<div>±${accText(pt.acc)}</div>` : ''}
+    <div class="popbtns"><button type="button">Copy</button><a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${lat},${lon}">Google Maps</a></div>`
+  div.querySelector('button').onclick = () => copyText(`${lat.toFixed(8)}, ${lon.toFixed(8)}`)
+  return div
+}
+$('#btnCopy').onclick = () => {
+  if (!state.pts.length) return toast('No points yet.')
+  const crs = currentCrs(), [la, lb] = axes(crs)
+  const rows = state.pts.map((pt, i) => {
+    const [a, b] = state.kind === 'local' ? pt.p : toDisp(crs, pt.p), d = decimals(crs)
+    const ll = state.kind === 'geo' ? `\t${pt.p[1].toFixed(8)}\t${pt.p[0].toFixed(8)}` : ''
+    return `${i + 1}\t${a.toFixed(d)}\t${b.toFixed(d)}${ll}`
+  })
+  const head = state.kind === 'geo' ? `Point\t${la}\t${lb}\tLatitude (WGS 84)\tLongitude (WGS 84)` : 'Point\tX (m)\tY (m)'
+  copyText(`${state.name || 'Measurement'}${state.kind === 'geo' ? ' · ' + crs.label : ''}\n${head}\n${rows.join('\n')}`)
+}
+// Fix a plan that is the right shape but in the wrong place: tap where point 1 really is.
+function moveShapeTo(target) {
+  moveMode = false; $('#btnMove').classList.remove('on')
+  const [de, dn] = enuFrom(state.pts[0].p, target)
+  state.pts = state.pts.map((pt) => ({ p: offsetEN(pt.p, de, dn), acc: null }))
+  persist(); render()
+  toast(`Moved the whole shape by ${lenText(Math.hypot(de, dn))}. Sizes and angles are unchanged.`, 6000)
+}
+$('#btnMove').onclick = () => {
+  if (state.kind !== 'geo' || !state.pts.length) return toast('Add or import points first.')
+  moveMode = !moveMode; $('#btnMove').classList.toggle('on', moveMode)
+  if (moveMode) { setMore(false); toast('Tap the map where point 1 really is. The whole shape moves with it.', 8000) }
+}
+
+// ---------- import plan coordinates ----------
+const impDlg = $('#dlgImport')
+let impCands = [], impSel = -1
+$('#impRef').innerHTML = '<option value="map">Where the map is now</option><option value="gps">My GPS position</option>' + CITIES.map(([n], i) => `<option value="c${i}">${n}</option>`).join('')
+const km = (m) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`)
+function impRef() {
+  const v = $('#impRef').value
+  if (v === 'map') { const c = map.getCenter(); return [c.lng, c.lat] }
+  if (v === 'gps') return lastFix ? [lastFix.lon, lastFix.lat] : null
+  const c = CITIES[Number(v.slice(1))]; return [c[1], c[2]]
+}
+function openImport() {
+  if (state.kind !== 'geo') return toast('Switch to Outdoors in Settings first.')
+  previewLayer.clearLayers(); impCands = []; impSel = -1
+  $('#impResults').innerHTML = ''; $('#impHint').textContent = ''; $('#impUse').disabled = true
+  setMore(false); impDlg.show()
+}
+$('#btnImport').onclick = openImport
+impDlg.addEventListener('close', () => previewLayer.clearLayers())
+function showPreview(i) {
+  previewLayer.clearLayers(); impSel = i; $('#impUse').disabled = false
+  const ll = impCands[i].pts.map((p) => [p[1], p[0]])
+  const st = { color: '#38bdf8', weight: 3, dashArray: '7 6', fillColor: '#38bdf8', fillOpacity: 0.18 }
+  ;(ll.length >= 3 ? L.polygon(ll, st) : L.polyline(ll, st)).addTo(previewLayer)
+  ll.forEach((p) => L.circleMarker(p, { radius: 5, color: '#fff', weight: 2, fillColor: '#0284c7', fillOpacity: 1 }).addTo(previewLayer))
+  map.fitBounds(ll, { maxZoom: 20, paddingTopLeft: [40, 70], paddingBottomRight: [40, impDlg.open ? impDlg.offsetHeight + 10 : 40] })
+}
+$('#impFind').onclick = () => {
+  const { rows, bad } = parseCoordinates($('#impText').value)
+  if (rows.length < 2) return toast('Paste at least two points, one per line.')
+  const ref = impRef()
+  if (!ref) return toast('Turn GPS on first, or pick a place from the list.')
+  impCands = findCandidates(rows, ref)
+  const out = $('#impResults')
+  if (!impCands.length) { out.innerHTML = '<div class="warn">None of the systems I tried put these coordinates inside Ethiopia. Check for a missing digit, and that each line is easting northing or latitude longitude.</div>'; $('#impUse').disabled = true; return }
+  const where = $('#impRef').selectedOptions[0].text.toLowerCase()
+  out.innerHTML = impCands.slice(0, 8).map((c, i) => `<label class="cand"><input type="radio" name="cand" value="${i}" ${i === 0 ? 'checked' : ''}><span><b>${esc(c.label)}</b><small>${km(c.dist)} from ${esc(where)}${i ? ` · ${km(geoDistance(impCands[0].centre, c.centre))} from the first option` : ''}</small></span></label>`).join('')
+  $('#impHint').textContent = `${bad.length ? `${bad.length} line${bad.length > 1 ? 's' : ''} skipped. ` : ''}Pick the option that sits on the parcel in the imagery. Two options about 230 m apart are the same numbers read as WGS 84 versus Adindan; only the imagery can tell you which is right.`
+  showPreview(0)
+}
+$('#impResults').addEventListener('change', (e) => { if (e.target.name === 'cand') showPreview(Number(e.target.value)) })
+$('#impUse').onclick = () => {
+  const c = impCands[impSel]; if (!c) return
+  if (state.pts.length && !confirm('Replace the points you have now with the imported ones?')) return
+  state.kind = 'geo'; state.pts = c.pts.map((p) => ({ p, acc: null })); state.mode = c.pts.length >= 3 ? 'area' : 'line'
+  tapMode = false; tapeOpen = false
+  persist(); impDlg.close(); render()
+  map.fitBounds(shapeLatLngs(), { maxZoom: 20, padding: [40, 40] })
+  toast(`Imported ${c.pts.length} points as ${c.label}. If the shape sits in the wrong place on the imagery, use “Move whole shape”.`, 9000)
 }
 
 // ---------- export ----------

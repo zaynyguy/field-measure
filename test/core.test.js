@@ -198,3 +198,48 @@ test('reliability: GPS error vs the size being measured', () => {
   const line = summarize({ kind: 'local', mode: 'line', pts: [[0, 0], [2, 0]] })
   assert.equal(reliability(line, 5).level, 'poor')
 })
+
+import { parseCoordinates, findCandidates, inEthiopia } from '../src/detect.js'
+
+test('parseCoordinates: ids, elevations, separators, DMS, bad lines', () => {
+  const r = parseCoordinates('P1  473527.12  997970.55\nP2, 473540.00, 997985.50, 2380.4\n\n3\t473560.1\t997990.2\nhello')
+  assert.equal(r.rows.length, 3)
+  assert.deepEqual([r.rows[0].a, r.rows[0].b], [473527.12, 997970.55])
+  assert.deepEqual([r.rows[1].a, r.rows[1].b], [473540, 997985.5]) // elevation ignored
+  assert.deepEqual([r.rows[2].a, r.rows[2].b], [473560.1, 997990.2]) // id ignored
+  assert.equal(r.bad.length, 1)
+  const d = parseCoordinates(`9°01'48.0"N 38°45'36.0"E`).rows[0]
+  close(d.a, 9.03, 1e-9); close(d.b, 38.76, 1e-9)
+  const e = parseCoordinates(`38°45'36"E 9°01'48"N`).rows[0] // letters decide lat vs lon
+  close(e.a, 9.03, 1e-9); close(e.b, 38.76, 1e-9)
+  const g = parseCoordinates('A 9.0301 38.7601\nB 9.0302 38.7603').rows
+  assert.deepEqual([g[0].a, g[0].b], [9.0301, 38.7601])
+})
+
+test('findCandidates: right system wins near the reference; wrong datum/zone are far away', () => {
+  const truth = [[38.76, 9.03], [38.7603, 9.03], [38.7603, 9.0303], [38.76, 9.0303]]
+  const adin = resolveCrs('EPSG:20137')
+  const text = truth.map((p, i) => { const [e, n] = toCrs(adin, p); return `P${i + 1} ${e.toFixed(3)} ${n.toFixed(3)}` }).join('\n')
+  const { rows } = parseCoordinates(text)
+  // A rough reference (city centre, ~1 km away) cannot separate datums that differ by ~230 m...
+  const rough = findCandidates(rows, [38.75, 9.03])
+  const wgs = rough.find((x) => x.label === 'WGS 84 / UTM 37N')
+  close(geoDistance(wgs.pts[0], truth[0]), 228, 15)
+  // ...but it does rule out the wrong zone (~660 km) completely
+  const z38 = rough.find((x) => x.label === 'Adindan / UTM 38N')
+  if (z38) assert.ok(z38.dist > 500000)
+  assert.ok(rough.slice(0, 2).every((x) => x.dist < 5000))
+  // a precise reference (the parcel's real position) picks the right datum
+  const exact = findCandidates(rows, [38.76015, 9.03015])
+  assert.equal(exact[0].label, 'Adindan / UTM 37N')
+  close(geoDistance(exact[0].pts[0], truth[0]), 0, 0.01)
+  assert.ok(exact.every((x) => x.pts.every(inEthiopia)))
+})
+
+test('findCandidates: lat/long order and nonsense input', () => {
+  const swapped = findCandidates(parseCoordinates('38.76 9.03\n38.7601 9.0301').rows, [38.75, 9.03])
+  assert.equal(swapped[0].label, 'WGS 84 longitude, latitude (swapped)')
+  const normal = findCandidates(parseCoordinates('9.03 38.76\n9.0301 38.7601').rows, [38.75, 9.03])
+  assert.equal(normal[0].label, 'WGS 84 latitude, longitude (decimal degrees)')
+  assert.equal(findCandidates(parseCoordinates('1 2\n3 4').rows).length, 0) // 1,2 N is in the Gulf of Guinea, not Ethiopia
+})

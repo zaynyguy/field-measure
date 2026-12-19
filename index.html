@@ -44,6 +44,7 @@
       </div>
 
       <button id="btnLocate" class="round" type="button" aria-label="Centre on my position"><svg class="ic"><use href="#i-locate"/></svg></button>
+      <div id="cross" hidden aria-hidden="true"></div>
       <div id="readout" hidden></div>
       <div id="toast" role="status" hidden></div>
     </div>
@@ -72,7 +73,7 @@
       <div id="actions">
         <button id="btnUndo" class="tool" type="button" aria-label="Undo last point"><svg class="ic"><use href="#i-undo"/></svg><span>Undo</span></button>
         <button id="btnAddGps" class="primary" type="button"><svg class="ic"><use href="#i-target"/></svg><span class="lbl"><b>Add point</b><small id="gateNote">Any accuracy</small></span></button>
-        <button id="btnTap" class="tool" type="button" aria-label="Tap the map to add points"><svg class="ic"><use href="#i-tap"/></svg><span>Tap map</span></button>
+        <button id="btnTap" class="tool" type="button" aria-label="Place points on the map"><svg class="ic"><use href="#i-tap"/></svg><span>Map</span></button>
         <button id="btnTape" class="tool" type="button" aria-label="Add a side by distance and bearing"><svg class="ic"><use href="#i-ruler"/></svg><span>Tape</span></button>
         <button id="btnPlace" class="tool wide" type="button" hidden><svg class="ic"><use href="#i-pin"/></svg><span>Place on map</span></button>
       </div>
@@ -90,6 +91,11 @@
         <div class="panel" id="p-points" hidden>
           <div id="pointList"></div>
           <form id="formAddCoord" class="row"></form>
+          <div class="row">
+            <button id="btnImport" class="ghost" type="button">Import plan coordinates…</button>
+            <button id="btnMove" class="ghost" type="button">Move whole shape</button>
+            <button id="btnCopy" class="ghost" type="button">Copy all</button>
+          </div>
         </div>
 
         <div class="panel" id="p-export" hidden>
@@ -139,6 +145,20 @@
           <select id="selAvg"><option value="1">1 second (fast)</option><option value="5">5 seconds</option><option value="10">10 seconds</option><option value="30">30 seconds (steadier)</option><option value="60">60 seconds (steadiest)</option></select>
         </label>
         <button class="primary full" value="close"><span class="lbl"><b>Done</b></span></button>
+      </form>
+    </dialog>
+
+    <dialog id="dlgImport">
+      <form method="dialog">
+        <header class="dh"><h2>Import plan coordinates</h2><button class="round plain" value="close" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button></header>
+        <label class="field">Paste the points, one per line
+          <textarea id="impText" rows="4" spellcheck="false" placeholder="P1  473527.12  997970.55&#10;P2  473540.00  997985.50&#10;or: 9.0301 38.7601"></textarea>
+        </label>
+        <label class="field">Roughly where is this parcel?<select id="impRef"></select></label>
+        <button id="impFind" class="primary full" type="button"><span class="lbl"><b>Find the right system</b></span></button>
+        <div id="impResults"></div>
+        <p class="hint" id="impHint"></p>
+        <button id="impUse" class="primary full" type="button" disabled><span class="lbl"><b>Use these points</b></span></button>
       </form>
     </dialog>
 

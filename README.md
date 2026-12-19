@@ -13,3 +13,8 @@ Mobile-first web app (PWA) to measure distances, parcels and objects by GPS, map
 - Distances/offsets are true ground distance on the WGS 84 ellipsoid, not UTM grid distance.
 - Satellite imagery depth is looked up per location (Esri tile map); past it, the last real tile is enlarged instead of showing a blank map.
 - RTK receivers (Android: mock location) appear as the phone's GPS, so the same flow gives centimetre points.
+
+## Plan coordinates in the wrong place?
+- **Import plan coordinates** (Details tab) tries every datum (WGS 84 / Adindan), UTM zone (36–38N) and axis order, drops readings outside Ethiopia, and previews each on the imagery. Pick the one that sits on the parcel.
+- **Move whole shape** shifts an imported or drawn shape without changing any side or angle.
+- The map shows the imagery capture date and Esri's stated position accuracy (often 5–8 m). Areas and distances come from the coordinates, not the picture.

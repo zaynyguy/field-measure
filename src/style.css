@@ -146,6 +146,19 @@ dialog .seg { display: flex; } dialog .seg button { padding: 10px 8px; }
 .saved .del { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; color: var(--danger); } .saved .del .ic { width: 18px; height: 18px; }
 .backup { margin-top: 14px; }
 
+textarea { width: 100%; padding: 10px 12px; background: var(--surface-2); border: 1px solid transparent; border-radius: var(--r); font: 500 .85rem/1.4 ui-monospace, "Cascadia Mono", Consolas, monospace; resize: vertical; }
+textarea:focus { outline: none; border-color: var(--accent); background: var(--surface); }
+#cross { position: absolute; z-index: 700; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; pointer-events: none; }
+#cross::before, #cross::after { content: ''; position: absolute; background: #fff; box-shadow: 0 0 0 1.5px #0f172a99; }
+#cross::before { left: 50%; top: 0; width: 2px; height: 100%; margin-left: -1px; } #cross::after { top: 50%; left: 0; height: 2px; width: 100%; margin-top: -1px; }
+.pop { font-size: .85rem; line-height: 1.5; min-width: 190px; } .pop b { display: block; font-size: .95rem; margin-bottom: 2px; }
+.popbtns { display: flex; gap: 8px; margin-top: 8px; } .popbtns button, .popbtns a { flex: 1; padding: 7px 10px; border-radius: 9px; background: #e2e8f0; color: #0f172a; font-weight: 600; font-size: .8rem; text-align: center; text-decoration: none; }
+.cand { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; margin-bottom: 8px; border-radius: var(--r); background: var(--surface-2); cursor: pointer; }
+.cand:has(input:checked) { box-shadow: inset 0 0 0 2px var(--accent); background: var(--accent-soft); }
+.cand input { margin-top: 4px; accent-color: var(--accent); } .cand b { display: block; font-size: .92rem; } .cand small { color: var(--mute); }
+#dlgImport { position: fixed; inset: auto 0 0 0; margin: 0 auto; max-height: 58dvh; } #dlgImport form { max-height: 58dvh; }
+#dlgImport::backdrop { display: none; }
+
 /* ---- dialogs as bottom sheets ---- */
 dialog { border: 0; padding: 0; width: 100%; max-width: 520px; margin: auto auto 0; max-height: 92dvh; border-radius: var(--r-lg) var(--r-lg) 0 0; background: var(--surface); color: var(--ink); box-shadow: var(--shadow); animation: up .22s cubic-bezier(.2,.8,.2,1); }
 @media (min-width: 640px) { dialog { margin: auto; border-radius: var(--r-lg); } }
