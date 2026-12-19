@@ -174,8 +174,8 @@ async function captureGps(status) {
     const now = Date.now()
     if (tStart !== null && now - tStart >= secs * 1000) break
     if (tStart === null && now - t0 > 60000) break
-    if (tStart === null) status(lastFix ? `Waiting for ±${accText(gate || 1)} (now ±${accText(lastFix.acc)})` : 'Waiting for GPS…', 'Tap to cancel', 0)
-    else status(`Hold still… ${Math.max(0, Math.ceil(secs - (now - tStart) / 1000))} s`, `${good.length} fixes · tap to cancel`, (now - tStart) / (secs * 1000))
+    if (tStart === null) status('Cancel', lastFix ? `±${accText(lastFix.acc)} → ±${accText(gate || 1)}` : 'Waiting for GPS…', 0)
+    else status(`Hold still ${Math.max(0, Math.ceil(secs - (now - tStart) / 1000))} s`, `${good.length} fixes · tap = cancel`, (now - tStart) / (secs * 1000))
     await sleep(200)
   }
   capture = null
