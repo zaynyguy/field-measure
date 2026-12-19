@@ -147,6 +147,15 @@ export function summarize(m) {
   }
 }
 
+// How much to trust a GPS-derived result. Position error of `acc` metres moves the outline,
+// so an area can be wrong by about perimeter * acc, and a short side by about 1.4 * acc.
+// 'poor' = the error is comparable to the thing being measured (e.g. a room indoors).
+export function reliability(s, acc) {
+  if (acc == null || !s.length) return { level: 'ok', ratio: 0 }
+  const ratio = s.closed ? (s.perimeter * acc) / s.area : (1.4 * acc) / Math.min(...s.legs)
+  return { level: ratio > 0.5 ? 'poor' : ratio > 0.15 ? 'rough' : 'ok', ratio }
+}
+
 // Combine repeated GPS fixes into one position. Fixes much worse than the median are
 // dropped; the rest are weighted by 1/accuracy^2. Reported accuracy is the mean of the
 // used fixes' own accuracy: deliberately not divided by sqrt(n), because consecutive GPS

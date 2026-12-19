@@ -1,7 +1,7 @@
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import './style.css'
-import { summarize, averageFixes, planarBearing } from './geo.js'
+import { summarize, averageFixes, planarBearing, reliability } from './geo.js'
 import { CRS_CHOICES, resolveCrs, toCrs, fromCrs, offsetLonLat } from './crs.js'
 import { placeShape } from './place.js'
 import { buildExport, FORMATS } from './exporters.js'
@@ -18,7 +18,9 @@ const fresh = () => ({ name: '', kind: 'geo', mode: 'area', pts: [] })
 let state = fresh() // pts: [{ p: [x,y], acc: number|null }]
 const savedPrefs = JSON.parse(localStorage.getItem('fm.prefs') || '{}')
 const prefs = { crsId: 'UTM', len: 'auto', area: 'auto', avg: 5, gate: 0, ...savedPrefs }
-if (savedPrefs.v !== 2) { prefs.len = 'auto'; prefs.area = 'auto'; prefs.v = 2 }
+if ((savedPrefs.v || 0) < 2) { prefs.len = 'auto'; prefs.area = 'auto' }
+if ((savedPrefs.v || 0) < 3) prefs.gate = 5 // v3: refuse GPS points worse than ±5 m by default
+prefs.v = 3
 try { state = { ...fresh(), ...JSON.parse(localStorage.getItem('fm.current') || '{}') } } catch { /* start fresh */ }
 const persist = () => {
   localStorage.setItem('fm.current', JSON.stringify(state))
@@ -183,7 +185,8 @@ async function captureGps(status) {
 }
 function failMessage(r) {
   if (r.best === Infinity) return 'No GPS fix received. Check location permission and try outdoors.'
-  return `Not added: the best GPS accuracy was ±${accText(r.best)}, worse than your ±${accText(r.gate)} limit. Move to open sky and wait, or change the limit in Settings.`
+  const indoors = r.best > 15 ? ' That is typical indoors: GPS cannot measure a room. Use Tape mode (Settings) and type the wall lengths.' : ' Move to open sky and wait, or change the limit in Settings.'
+  return `Not added: the best GPS accuracy was ±${accText(r.best)}, worse than your ±${accText(r.gate)} limit.${indoors}`
 }
 
 function setAdd(title, sub, p) {
@@ -245,6 +248,7 @@ function render() {
   $('#formLeg').hidden = !(local || tapeOpen)
   $('#legHint').hidden = !(local || tapeOpen)
   $('#actions').classList.toggle('local', local)
+  syncLegForm()
   if (local) renderSketch(); else renderMap()
   renderSummary(); renderDetails(); renderPoints(); renderExportOptions()
   for (const b of document.querySelectorAll('[data-mode]')) b.classList.toggle('on', b.dataset.mode === state.mode)
@@ -329,6 +333,7 @@ function renderSummary() {
   }
   const s = summarize(m)
   const acc = state.kind === 'geo' ? meanAccuracy(m) : null
+  const rel = acc != null ? reliability(s, acc) : { level: 'ok' }
   const accTag = acc != null ? `<span class="tag ${accClass(acc)}">±${accText(acc)}</span>` : ''
   let html
   if (s.closed) {
@@ -339,7 +344,9 @@ function renderSummary() {
   } else {
     html = figure(lenParts(s.length)) + `<div class="sub"><span>${n} points</span>${accTag}</div>`
   }
-  if (s.intersects) html += '<div class="sub"><span class="tag bad">Outline crosses itself: area is not meaningful</span></div>'
+  if (rel.level === 'poor') html = html.replace('class="figure"', 'class="figure dim"') + '<div class="alert"><span>Don’t use this number: GPS is too coarse for something this small.</span><button type="button" class="ghost" id="btnUseTape">Use tape</button></div>'
+  else if (rel.level === 'rough') html += '<div class="sub"><span class="tag ok">Rough estimate: GPS error is a big part of this size</span></div>'
+  if (s.intersects && rel.level !== 'poor') html += '<div class="sub"><span class="tag bad">Outline crosses itself: area is not meaningful</span></div>'
   el.innerHTML = html
 }
 
@@ -350,6 +357,13 @@ function renderDetails() {
   const acc = state.kind === 'geo' ? meanAccuracy(m) : null
   let html = ''
   if (s.intersects) html += '<div class="warn">The outline crosses itself, so the area is not meaningful. Check the point order or drag a point.</div>'
+  if (acc != null && reliability(s, acc).level === 'poor') html += `<div class="warn"><b>Do not use this result.</b> GPS accuracy is ±${accText(acc)}, but the shape is only about ${lenText(s.length / Math.max(s.legs.length, 1))} per side. Position errors that large make the outline meaningless. Indoors, or on anything under roughly 50 m, measure with a tape: switch to <b>Tape</b> in Settings, or press <b>Use tape</b>.</div>`
+  const accs = m.acc.filter((a) => a != null).slice().sort((a, b) => a - b)
+  if (accs.length >= 3) {
+    const med = accs[Math.floor(accs.length / 2)]
+    const bad = m.acc.map((a, i) => (a != null && a > Math.max(3 * med, med + 10) ? i + 1 : 0)).filter(Boolean)
+    if (bad.length) html += `<div class="warn">Point ${bad.join(', ')} had much worse accuracy than the others. Re-take ${bad.length > 1 ? 'them' : 'it'} or drag ${bad.length > 1 ? 'them' : 'it'} into place.</div>`
+  }
   if (acc != null && acc <= 0.1) html += `<div class="good-note">Survey-grade accuracy: average ±${accText(acc)}.</div>`
   else if (acc != null) {
     const unc = s.closed ? ` The area could be off by roughly ±${areaText(s.perimeter * acc)}.` : ''
@@ -431,6 +445,7 @@ document.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => chang
 document.querySelectorAll('[data-kind]').forEach((b) => (b.onclick = () => changeShape('kind', b.dataset.kind)))
 
 // ---------- actions ----------
+$('#summary').addEventListener('click', (e) => { if (e.target.id === 'btnUseTape') changeShape('kind', 'local') })
 $('#btnAddGps').onclick = addGpsPoint
 $('#gpsPill').onclick = () => (watchId === null ? startGps() : stopGps())
 $('#btnTap').onclick = () => { tapMode = !tapMode; render(); if (tapMode) toast('Tap the map to add a point. Drag a point to adjust it.') }
@@ -470,17 +485,29 @@ $('#formLeg').onsubmit = (e) => {
   if (!(dist >= 0)) return
   const last = state.pts[state.pts.length - 1]
   if (!last && state.kind === 'geo') return toast('Add a starting point first.')
-  let brg
-  if (brgText !== '') brg = parseFloat(brgText)
-  else if (state.pts.length >= 2) {
+  let lastBrg = null // bearing of the previous side
+  if (state.pts.length >= 2) {
     const a = state.pts[state.pts.length - 2].p, b = last.p
-    brg = state.kind === 'local' ? planarBearing(a, b) : planarBearing(toCrs(resolveCrs('UTM', b), a), toCrs(resolveCrs('UTM', b), b))
-  } else brg = 0
+    lastBrg = state.kind === 'local' ? planarBearing(a, b) : planarBearing(toCrs(resolveCrs('UTM', b), a), toCrs(resolveCrs('UTM', b), b))
+  }
+  const how = $('#legDir').value
+  let brg
+  if (how === 'bearing' || lastBrg === null) { brg = parseFloat(brgText); if (Number.isNaN(brg)) brg = lastBrg ?? 0 }
+  else brg = how === 'right' ? lastBrg + 90 : how === 'left' ? lastBrg - 90 : lastBrg
   if (!last) state.pts.push({ p: [0, 0], acc: null })
   const from = state.pts[state.pts.length - 1].p
   const dx = dist * Math.sin((brg * Math.PI) / 180), dy = dist * Math.cos((brg * Math.PI) / 180)
   addPoint(state.kind === 'local' ? [from[0] + dx, from[1] + dy] : offsetLonLat(from, dx, dy), null)
   $('#legDist').value = ''; $('#legBrg').value = ''; $('#legDist').focus()
+}
+$('#legDir').onchange = (e) => { e.target.dataset.touched = '1'; syncLegForm() }
+// The first side needs a compass bearing; after that, "turn right 90°" is the sensible default for a room.
+function syncLegForm() {
+  const dir = $('#legDir')
+  if (state.pts.length < 2) dir.value = 'bearing'
+  else if (dir.dataset.touched !== '1' && dir.value === 'bearing') dir.value = 'right'
+  dir.disabled = state.pts.length < 2
+  $('#legBrg').hidden = dir.value !== 'bearing'
 }
 
 // ---------- place a tape-measured shape on the map ----------

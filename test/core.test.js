@@ -185,3 +185,16 @@ test('placeShape: a second located corner sets rotation and reports tape/GPS mis
   close(off.mismatch, 0.05, 0.002)
   assert.throws(() => placeShape(sq, { index: 1, lonlat: a }, { a2: { index: 1, lonlat: a } }))
 })
+
+import { reliability } from '../src/geo.js'
+test('reliability: GPS error vs the size being measured', () => {
+  const room = summarize({ kind: 'local', mode: 'area', pts: [[0, 0], [4, 0], [4, 3], [0, 3]] })
+  assert.equal(reliability(room, 15).level, 'poor') // a 4x3 m room with indoor GPS
+  const plot = summarize({ kind: 'local', mode: 'area', pts: [[0, 0], [100, 0], [100, 50], [0, 50]] })
+  assert.equal(reliability(plot, 3.5).level, 'rough')
+  const big = summarize({ kind: 'local', mode: 'area', pts: [[0, 0], [1000, 0], [1000, 1000], [0, 1000]] })
+  assert.equal(reliability(big, 0.02).level, 'ok')
+  assert.equal(reliability(room, null).level, 'ok') // tape/typed points carry no GPS error
+  const line = summarize({ kind: 'local', mode: 'line', pts: [[0, 0], [2, 0]] })
+  assert.equal(reliability(line, 5).level, 'poor')
+})

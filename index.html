@@ -57,11 +57,17 @@
       <div id="summary"></div>
 
       <form id="formLeg" hidden>
-        <input id="legDist" type="number" step="any" min="0" inputmode="decimal" placeholder="Distance" required aria-label="Distance" />
-        <input id="legBrg" type="number" step="any" inputmode="decimal" placeholder="Bearing °" aria-label="Bearing in degrees from north" title="Degrees clockwise from north (0 = N, 90 = E). Empty = straight on along the last side." />
+        <input id="legDist" type="number" step="any" min="0" inputmode="decimal" placeholder="Length of this side" required aria-label="Length of this side" />
+        <select id="legDir" aria-label="Direction of this side">
+          <option value="right">Turn right 90°</option>
+          <option value="left">Turn left 90°</option>
+          <option value="straight">Straight on</option>
+          <option value="bearing">Compass bearing…</option>
+        </select>
+        <input id="legBrg" type="number" step="any" inputmode="decimal" placeholder="Bearing ° (0 = north)" aria-label="Bearing in degrees from north" />
         <button class="primary compact" type="submit">Add side</button>
       </form>
-      <p id="legHint" class="hint" hidden>Bearing is degrees clockwise from north (0 = N, 90 = E). Leave it empty to continue straight along the last side.</p>
+      <p id="legHint" class="hint" hidden>For a room: enter the first wall, then each next wall with <b>Turn right 90°</b>. The last wall closes automatically. Bearing is degrees clockwise from north (0 = N, 90 = E).</p>
 
       <div id="actions">
         <button id="btnUndo" class="tool" type="button" aria-label="Undo last point"><svg class="ic"><use href="#i-undo"/></svg><span>Undo</span></button>
