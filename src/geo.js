@@ -80,6 +80,28 @@ export function geoDistance([lon1, lat1], [lon2, lat2]) {
   return b * k1 * (sigma - dSigma)
 }
 
+
+// ---- local tangent-plane offsets on the WGS 84 ellipsoid ----
+// Move a point by metres east/north measured along the ground (not UTM grid metres), so
+// distances stay true to the millimetre over parcel-sized areas.
+const deg = (r) => (r * 180) / Math.PI
+function radii(phi) {
+  const w = 1 - E2 * Math.sin(phi) ** 2
+  return { M: (A * (1 - E2)) / w ** 1.5, N: A / Math.sqrt(w) }
+}
+export function offsetEN([lon, lat], dE, dN) {
+  const phi = rad(lat)
+  const phiMid = phi + dN / (2 * radii(phi).M)
+  const r = radii(phiMid)
+  return [lon + deg(dE / (r.N * Math.cos(phiMid))), lat + deg(dN / r.M)]
+}
+// Inverse of offsetEN: [east, north] metres of `to` relative to `from`.
+export function enuFrom([lon0, lat0], [lon, lat]) {
+  const phiMid = rad((lat0 + lat) / 2)
+  const r = radii(phiMid)
+  return [rad(lon - lon0) * r.N * Math.cos(phiMid), rad(lat - lat0) * r.M]
+}
+
 // Bearing in degrees clockwise from north, for planar (local/grid) points.
 export function planarBearing(a, b) {
   const deg = (Math.atan2(b[0] - a[0], b[1] - a[1]) * 180) / Math.PI
@@ -141,8 +163,12 @@ export function averageFixes(fixes) {
     lon += f.lon * wi
     lat += f.lat * wi
   }
+  const mean = [lon / w, lat / w]
+  // Repeatability: RMS distance of the used fixes from their weighted mean, in metres.
+  const spread = Math.sqrt(used.reduce((s, f) => { const [e, n] = enuFrom(mean, [f.lon, f.lat]); return s + e * e + n * n }, 0) / used.length)
   return {
-    lonlat: [lon / w, lat / w],
+    lonlat: mean,
+    spread,
     acc: used.reduce((s, f) => s + f.acc, 0) / used.length,
     used: used.length,
     total: fixes.length,

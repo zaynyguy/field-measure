@@ -3,50 +3,72 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#14532d" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="color-scheme" content="light dark" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
   <title>Field Measure</title>
 </head>
 <body>
-  <div id="app">
-    <header>
-      <h1>Field Measure</h1>
-      <div class="hdr-right">
-        <button id="gpsPill" class="pill" type="button" aria-label="Turn GPS on or off">GPS off</button>
-        <button id="btnSettings" class="icon" type="button" aria-label="Settings">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>
-        </button>
-      </div>
-    </header>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
+      <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/></symbol>
+      <symbol id="i-tap" viewBox="0 0 24 24"><path d="M5 3l14 7-6 2.2L10.8 19z"/></symbol>
+      <symbol id="i-ruler" viewBox="0 0 24 24"><path d="M3 17 17 3l4 4L7 21z"/><path d="m7.5 12.5 2 2M10.5 9.5l2 2M13.5 6.5l2 2"/></symbol>
+      <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.2"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3"/></symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h8M18 6h2M4 12h2M12 12h8M4 18h10M20 18h0"/><circle cx="15" cy="6" r="2.2"/><circle cx="9" cy="12" r="2.2"/><circle cx="17" cy="18" r="2.2"/></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></symbol>
+      <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 13v7h14v-7"/></symbol>
+      <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+    </defs>
+  </svg>
 
+  <div id="app">
     <div id="stage">
       <div id="map"></div>
       <div id="sketch" hidden></div>
-      <div id="chips" class="seg" role="group" aria-label="What to measure">
-        <button data-mode="area" type="button" class="on">Area</button>
-        <button data-mode="line" type="button">Distance</button>
+
+      <div id="topbar">
+        <div id="chips" class="seg" role="group" aria-label="What to measure">
+          <button data-mode="area" type="button" class="on">Area</button>
+          <button data-mode="line" type="button">Distance</button>
+        </div>
+        <div class="grow"></div>
+        <button id="gpsPill" class="chip off" type="button" aria-label="Turn GPS on or off"><i class="dot"></i><span>GPS off</span></button>
+        <button id="btnSettings" class="round" type="button" aria-label="Settings"><svg class="ic"><use href="#i-sliders"/></svg></button>
       </div>
-      <button id="btnLocate" type="button">Locate me</button>
+
+      <button id="btnLocate" class="round" type="button" aria-label="Centre on my position"><svg class="ic"><use href="#i-locate"/></svg></button>
+      <div id="readout" hidden></div>
       <div id="toast" role="status" hidden></div>
     </div>
 
     <section id="sheet">
-      <button id="handle" type="button" aria-expanded="false"><span class="grip"></span><span id="handleText">Details, points, export</span></button>
+      <button id="handle" type="button" aria-label="Show or hide details" aria-expanded="false"><span class="grip"></span></button>
+      <div id="head">
+        <input id="inName" class="title" type="text" placeholder="Untitled measurement" aria-label="Name" autocomplete="off" />
+        <button id="btnMore" class="ghost" type="button" aria-expanded="false">Details <svg class="ic"><use href="#i-chevron"/></svg></button>
+      </div>
       <div id="summary"></div>
 
       <form id="formLeg" hidden>
         <input id="legDist" type="number" step="any" min="0" inputmode="decimal" placeholder="Distance" required aria-label="Distance" />
-        <input id="legBrg" type="number" step="any" inputmode="decimal" placeholder="Bearing °" aria-label="Bearing in degrees" title="Degrees clockwise from north. Empty = straight on." />
-        <button class="big" type="submit">Add side</button>
+        <input id="legBrg" type="number" step="any" inputmode="decimal" placeholder="Bearing °" aria-label="Bearing in degrees from north" title="Degrees clockwise from north (0 = N, 90 = E). Empty = straight on along the last side." />
+        <button class="primary compact" type="submit">Add side</button>
       </form>
+      <p id="legHint" class="hint" hidden>Bearing is degrees clockwise from north (0 = N, 90 = E). Leave it empty to continue straight along the last side.</p>
 
       <div id="actions">
-        <button id="btnUndo" type="button">Undo</button>
-        <button id="btnAddGps" class="big" type="button">Add point</button>
-        <button id="btnTap" type="button" title="Tap the map to place points">Tap map</button>
-        <button id="btnTape" type="button" title="Add a side by distance and bearing">Tape</button>
+        <button id="btnUndo" class="tool" type="button"><svg class="ic"><use href="#i-undo"/></svg><span>Undo</span></button>
+        <button id="btnAddGps" class="primary" type="button"><svg class="ic"><use href="#i-target"/></svg><span class="lbl"><b>Add point</b><small id="gateNote">Any accuracy</small></span></button>
+        <button id="btnTap" class="tool" type="button"><svg class="ic"><use href="#i-tap"/></svg><span>Tap map</span></button>
+        <button id="btnTape" class="tool" type="button"><svg class="ic"><use href="#i-ruler"/></svg><span>Tape</span></button>
+        <button id="btnPlace" class="tool wide" type="button" hidden><svg class="ic"><use href="#i-pin"/></svg><span>Place on map</span></button>
       </div>
 
       <div id="more" hidden>
@@ -57,10 +79,7 @@
           <button data-tab="saved" type="button">Saved</button>
         </nav>
 
-        <div class="panel" id="p-details">
-          <input id="inName" type="text" placeholder="Name, e.g. Plot 12" aria-label="Name" />
-          <div id="detailsBody"></div>
-        </div>
+        <div class="panel" id="p-details"><div id="detailsBody"></div></div>
 
         <div class="panel" id="p-points" hidden>
           <div id="pointList"></div>
@@ -68,48 +87,74 @@
         </div>
 
         <div class="panel" id="p-export" hidden>
-          <div class="row"><select id="selFormat" aria-label="Format"></select></div>
+          <label class="field">Format<select id="selFormat" aria-label="Format"></select></label>
           <div class="row">
-            <button id="btnDownload" class="big" type="button">Download</button>
-            <button id="btnShare" type="button">Share…</button>
+            <button id="btnDownload" class="primary" type="button"><svg class="ic"><use href="#i-download"/></svg><span class="lbl"><b>Download</b></span></button>
+            <button id="btnShare" class="tool wide" type="button"><svg class="ic"><use href="#i-share"/></svg><span>Share</span></button>
           </div>
           <p class="hint" id="exportHint"></p>
         </div>
 
         <div class="panel" id="p-saved" hidden>
           <div class="row">
-            <button id="btnSave" class="big" type="button">Save this measurement</button>
-            <button id="btnNew" type="button">New</button>
+            <button id="btnSave" class="primary" type="button"><span class="lbl"><b>Save this measurement</b></span></button>
+            <button id="btnNew" class="tool wide" type="button"><span>New</span></button>
           </div>
           <div id="savedList"></div>
+          <div class="row backup">
+            <button id="btnBackup" class="ghost" type="button">Back up all</button>
+            <button id="btnRestore" class="ghost" type="button">Restore…</button>
+            <input id="fileRestore" type="file" accept="application/json,.json" hidden />
+          </div>
+          <p class="hint">Measurements live only on this device. Back them up, or export what matters.</p>
         </div>
       </div>
     </section>
 
     <dialog id="dlg">
       <form method="dialog">
-        <h2>Settings</h2>
-        <label>Measuring
+        <header class="dh"><h2>Settings</h2><button class="round plain" value="close" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button></header>
+        <div class="field">Measuring
           <div class="seg" role="group" aria-label="Where">
             <button data-kind="geo" type="button" class="on">Outdoors (GPS / map)</button>
             <button data-kind="local" type="button">Tape (no location)</button>
           </div>
-        </label>
-        <label>Coordinates
-          <select id="selCrs"></select>
-        </label>
-        <div class="two">
-          <label>Length
-            <select id="selLen"><option value="auto">Automatic</option><option value="m">Metres</option><option value="km">Kilometres</option><option value="ft">Feet</option></select>
-          </label>
-          <label>Area
-            <select id="selArea"><option value="auto">Automatic</option><option value="m2">m²</option><option value="ha">Hectares</option><option value="acre">Acres</option><option value="ft2">ft²</option><option value="km2">km²</option></select>
-          </label>
         </div>
-        <label>GPS averaging per point
-          <select id="selAvg"><option value="1">1 second (fast)</option><option value="5">5 seconds</option><option value="10">10 seconds</option><option value="30">30 seconds (steadiest)</option></select>
+        <label class="field">Coordinate system<select id="selCrs"></select></label>
+        <div class="two">
+          <label class="field">Length<select id="selLen"><option value="auto">Automatic</option><option value="m">Metres</option><option value="km">Kilometres</option><option value="ft">Feet</option></select></label>
+          <label class="field">Area<select id="selArea"><option value="auto">Automatic</option><option value="m2">m²</option><option value="ha">Hectares</option><option value="acre">Acres</option><option value="ft2">ft²</option><option value="km2">km²</option></select></label>
+        </div>
+        <label class="field">Accuracy limit
+          <select id="selGate"></select>
+          <span class="hint">A point is only accepted when the GPS reports this accuracy or better. Phones usually report ±3–10 m; an RTK receiver reports centimetres.</span>
         </label>
-        <button class="big" value="close">Done</button>
+        <label class="field">Averaging time per point
+          <select id="selAvg"><option value="1">1 second (fast)</option><option value="5">5 seconds</option><option value="10">10 seconds</option><option value="30">30 seconds (steadier)</option><option value="60">60 seconds (steadiest)</option></select>
+        </label>
+        <button class="primary full" value="close"><span class="lbl"><b>Done</b></span></button>
+      </form>
+    </dialog>
+
+    <dialog id="dlgPlace">
+      <form id="formPlace" method="dialog">
+        <header class="dh"><h2>Place on map</h2><button class="round plain" value="cancel" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button></header>
+        <p class="hint first">Your tape measurements keep their exact distances. Fix one corner on the ground, and say which way the shape points.</p>
+        <fieldset>
+          <legend>Corner A (required)</legend>
+          <label class="field">Which corner<select id="plA"></select></label>
+          <div class="two"><label class="field"><span id="plLa">Latitude</span><input id="plAa" type="number" step="any" inputmode="decimal" /></label><label class="field"><span id="plLb">Longitude</span><input id="plAb" type="number" step="any" inputmode="decimal" /></label></div>
+          <button id="plGpsA" class="ghost" type="button">Use GPS here</button>
+        </fieldset>
+        <fieldset>
+          <legend>Direction</legend>
+          <label class="field">Bearing from corner A to the next corner, ° from north<input id="plDir" type="number" step="any" inputmode="decimal" placeholder="Leave empty to keep as drawn" /></label>
+          <p class="hint">Or, more accurately, fix a second corner and the direction is worked out for you:</p>
+          <label class="field">Second corner<select id="plB"></select></label>
+          <div class="two"><label class="field"><span id="plLc">Latitude</span><input id="plBa" type="number" step="any" inputmode="decimal" /></label><label class="field"><span id="plLd">Longitude</span><input id="plBb" type="number" step="any" inputmode="decimal" /></label></div>
+          <button id="plGpsB" class="ghost" type="button">Use GPS here</button>
+        </fieldset>
+        <button class="primary full" id="plGo" type="submit"><span class="lbl"><b>Place shape</b></span></button>
       </form>
     </dialog>
   </div>

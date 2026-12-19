@@ -137,3 +137,51 @@ test('Local measurement exports without a projection file', () => {
   assert.deepEqual(Object.keys(zip).sort(), ['chair.dbf', 'chair.shp', 'chair.shx'])
   assert.ok(buildExport('csv', m, s, null).data.includes('0.450'))
 })
+
+import { offsetEN, enuFrom } from '../src/geo.js'
+import { placeShape } from '../src/place.js'
+
+test('offsetEN is true ground distance (mm over 100 m, cm over 1 km) and round-trips', () => {
+  for (const [lon, lat] of [[38.7, 9], [42.1, 9.3], [36, -3], [39, 60]]) {
+    const p100 = offsetEN([lon, lat], 60, 80)
+    close(geoDistance([lon, lat], p100), 100, 0.001, `100 m at ${lat}`)
+    const p1k = offsetEN([lon, lat], 600, -800)
+    close(geoDistance([lon, lat], p1k), 1000, 0.01, `1 km at ${lat}`)
+    const [e, n] = enuFrom([lon, lat], offsetEN([lon, lat], 123.456, -78.9))
+    close(e, 123.456, 1e-3); close(n, -78.9, 1e-3)
+  }
+})
+
+test('averageFixes reports repeatability (spread) in metres', () => {
+  const base = [38, 9]
+  const fixes = [[3, 0], [-3, 0], [0, 4], [0, -4]].map(([e, n]) => ({ lon: offsetEN(base, e, n)[0], lat: offsetEN(base, e, n)[1], acc: 3 }))
+  const r = averageFixes(fixes)
+  close(r.spread, Math.sqrt((9 + 9 + 16 + 16) / 4), 0.01)
+})
+
+test('placeShape: direction rotates the shape, keeps tape distances exact', () => {
+  const sq = [[0, 0], [10, 0], [10, 10], [0, 10]] // drawn: side 1->2 runs east (90°)
+  const a = [38.76, 9.03]
+  const r = placeShape(sq, { index: 0, lonlat: a }, { direction: 0 }) // make side 1->2 run north
+  close(r.rotation, 270, 1e-9)
+  close(geoDistance(r.pts[0], r.pts[1]), 10, 0.001)
+  close(geoDistance(r.pts[1], r.pts[2]), 10, 0.001)
+  close(geoDistance(r.pts[0], r.pts[2]), Math.SQRT2 * 10, 0.001)
+  const [e, n] = enuFrom(r.pts[0], r.pts[1])
+  close(e, 0, 1e-6); close(n, 10, 1e-6)
+  assert.deepEqual(r.pts[0].map((v) => +v.toFixed(12)), a.map((v) => +v.toFixed(12)))
+})
+
+test('placeShape: a second located corner sets rotation and reports tape/GPS mismatch', () => {
+  const sq = [[0, 0], [10, 0], [10, 10], [0, 10]]
+  const a = [38.76, 9.03]
+  const truth = placeShape(sq, { index: 0, lonlat: a }, { direction: 30 })
+  const exact = placeShape(sq, { index: 0, lonlat: a }, { a2: { index: 2, lonlat: truth.pts[2] } })
+  exact.pts.forEach((p, i) => { close(p[0], truth.pts[i][0], 1e-9); close(p[1], truth.pts[i][1], 1e-9) })
+  close(exact.mismatch, 0, 1e-6)
+  // GPS says the diagonal is 5 cm longer than the tape
+  const far = offsetEN(a, (Math.SQRT2 * 10 + 0.05) * Math.sin(Math.PI / 6 + Math.PI / 4), (Math.SQRT2 * 10 + 0.05) * Math.cos(Math.PI / 6 + Math.PI / 4))
+  const off = placeShape(sq, { index: 0, lonlat: a }, { a2: { index: 2, lonlat: far } })
+  close(off.mismatch, 0.05, 0.002)
+  assert.throws(() => placeShape(sq, { index: 1, lonlat: a }, { a2: { index: 1, lonlat: a } }))
+})

@@ -1,4 +1,5 @@
 import proj4 from 'proj4'
+import { offsetEN } from './geo.js'
 
 // Coordinate systems. Internally everything is WGS 84 lon/lat; these convert for display,
 // typed input and export.
@@ -62,13 +63,8 @@ export function resolveCrs(id, ref = [38.75, 9.0]) {
 export const toCrs = (crs, lonlat) => (crs.geographic ? lonlat.slice() : proj4('WGS84', crs.def).forward(lonlat))
 export const fromCrs = (crs, xy) => (crs.geographic ? xy.slice() : proj4('WGS84', crs.def).inverse(xy))
 
-// Move a located point by metres east/north, using the UTM zone at that point.
-// Used by the tape-measure traverse; grid distances differ from ground by < 0.1% in-zone.
-export function offsetLonLat(lonlat, dx, dy) {
-  const crs = resolveCrs('UTM', lonlat)
-  const [e, n] = toCrs(crs, lonlat)
-  return fromCrs(crs, [e + dx, n + dy])
-}
+// Move a located point by metres east/north along the ground (see geo.offsetEN).
+export const offsetLonLat = (lonlat, dx, dy) => offsetEN(lonlat, dx, dy)
 
 export function formatCoord(crs, value, axis) {
   if (crs.geographic) return value.toFixed(7)
